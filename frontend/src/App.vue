@@ -1,12 +1,21 @@
 <script setup>
 import PaperPanel from './PaperPanel.vue'
+import LiveSpeech from './LiveSpeech.vue'
+import appleLogo from './assets/logos/apple.png'
+import microsoftLogo from './assets/logos/microsoft.png'
+import spdrLogo from './assets/logos/spdr.png'
+import bitcoinLogo from './assets/logos/bitcoin.png'
+import nvidiaLogo from './assets/logos/nvidia.png'
+import tsmcLogo from './assets/logos/tsmc.png'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, createSeriesMarkers } from 'lightweight-charts'
 const instruments = [
-  { symbol: 'AAPL', name: 'Apple Inc.', icon: 'A', color: '#d8dde6', type: 'NASDAQ · EQUITY' },
-  { symbol: 'MSFT', name: 'Microsoft Corporation', icon: '⊞', color: '#70adfa', type: 'NASDAQ · EQUITY' },
-  { symbol: 'SPY', name: 'SPDR S&P 500 ETF', icon: 'S', color: '#bf9afa', type: 'NYSE ARCA · ETF' },
-  { symbol: 'BTC-USD', name: 'Bitcoin / US Dollar', icon: '₿', color: '#f4a440', type: 'CRYPTO · USD' },
+  { symbol: 'AAPL', logo: appleLogo, name: 'Apple Inc.', icon: 'A', color: '#d8dde6', type: 'NASDAQ · EQUITY' },
+  { symbol: 'MSFT', logo: microsoftLogo, name: 'Microsoft Corporation', icon: '⊞', color: '#70adfa', type: 'NASDAQ · EQUITY' },
+  { symbol: 'SPY', logo: spdrLogo, name: 'SPDR S&P 500 ETF', icon: 'S', color: '#bf9afa', type: 'NYSE ARCA · ETF' },
+  { symbol: 'BTC-USD', logo: bitcoinLogo, name: 'Bitcoin / US Dollar', icon: '₿', color: '#f4a440', type: 'CRYPTO · USD' },
+  { symbol: 'NVDA', logo: nvidiaLogo, name: 'NVIDIA Corporation', icon: 'N', color: '#91c84b', type: 'NASDAQ · EQUITY' },
+  { symbol: 'TSM', logo: tsmcLogo, name: 'TSMC', icon: 'T', color: '#d87474', type: 'NYSE · ADS' },
 ]
 const symbol = ref('AAPL'), state = ref({ bars: [], feed: {} }), connection = ref('connecting')
 const host = ref(), now = ref(Date.now()/1000), search = ref(''), quotes = ref({})
@@ -175,16 +184,16 @@ onUnmounted(() => {
       <div class="top-actions"><label class="search"><span>⌕</span><input v-model="search" aria-label="Search markets" placeholder="Search markets" /></label><span class="simulation">Simulation only</span><span class="avatar">MK</span></div>
     </header>
     <div class="ticker" aria-label="Market ticker">
-      <button v-for="i in instruments" :key="i.symbol" @click="select(i.symbol)"><span class="ticker-dot" :style="{ background: i.color }"></span><b>{{ i.symbol }}</b><span>{{ price(quotes[i.symbol]?.bars?.at(-1)?.close) }}</span><span :class="direction(change(quotes[i.symbol]))">{{ percent(change(quotes[i.symbol])) }}</span></button>
+      <button v-for="i in instruments" :key="i.symbol" @click="select(i.symbol)"><img v-if="i.logo" class="ticker-logo" :src="i.logo" alt="" /><span v-else class="ticker-dot" :style="{ background: i.color }"></span><b>{{ i.symbol }}</b><span>{{ price(quotes[i.symbol]?.bars?.at(-1)?.close) }}</span><span :class="direction(change(quotes[i.symbol]))">{{ percent(change(quotes[i.symbol])) }}</span></button>
       <span class="ticker-label">CHANGE SINCE FIRST RECORDED BAR</span>
     </div>
     <p v-if="state.test_mode" class="view-warning">TEST SESSION · injected synthetic fixtures · not live provider evidence</p>
     <div id="workspace" class="desk-grid">
       <aside class="watchlist">
-        <div class="section-heading"><h2>Watchlist</h2><span class="counter">04</span></div>
+        <div class="section-heading"><h2>Watchlist</h2><span class="counter">{{ String(instruments.length).padStart(2, '0') }}</span></div>
         <div class="watch-labels"><span>Instrument</span><span>Last / change</span></div>
         <button v-for="i in filtered" :key="i.symbol" class="watch-row" :class="{ selected: symbol === i.symbol }" @click="select(i.symbol)">
-          <span class="coin" :style="{ color: i.color, background: `${i.color}15` }">{{ i.icon }}</span>
+          <span class="coin" :class="{ 'has-logo': i.logo }" :style="{ color: i.color, background: `${i.color}15` }"><img v-if="i.logo" :src="i.logo" alt="" /><template v-else>{{ i.icon }}</template></span>
           <span class="watch-name"><b>{{ i.symbol }}</b><small>{{ i.name }}</small></span>
           <span class="watch-value"><b>{{ price(quotes[i.symbol]?.bars?.at(-1)?.close) }}</b><small :class="direction(change(quotes[i.symbol]))">{{ percent(change(quotes[i.symbol])) }}</small></span>
         </button>
@@ -193,7 +202,7 @@ onUnmounted(() => {
       </aside>
       <main class="center">
         <section class="chart-panel" aria-label="Market chart">
-          <div class="instrument-heading"><span class="coin large" :style="{ color: instrument.color, background: `${instrument.color}15` }">{{ instrument.icon }}</span><h1>{{ instrument.name }}</h1><span class="exchange">{{ instrument.type }}</span><span class="currency">USD</span></div>
+          <div class="instrument-heading"><span class="coin large" :class="{ 'has-logo': instrument.logo }" :style="{ color: instrument.color, background: `${instrument.color}15` }"><img v-if="instrument.logo" :src="instrument.logo" alt="" /><template v-else>{{ instrument.icon }}</template></span><h1>{{ instrument.name }}</h1><span class="exchange">{{ instrument.type }}</span><span class="currency">USD</span></div>
           <div class="quote"><strong>{{ price(latest?.close) }}</strong><span class="quote-change" :class="direction(stats.change)">{{ percent(stats.change) }} <small>recorded period</small></span><span class="quote-symbol">{{ symbol }}</span></div>
           <div class="chart-toolbar"><div class="modes"><button :class="{ selected: state.mode === 'live' }" @click="mode('live')">Live feed</button><button :class="{ selected: state.mode === 'replay' }" @click="mode('replay')">Replay stored</button></div><span class="toolbar-divider"></span><select aria-label="Chart timeframe" v-model="interval" @change="mode(state.mode || 'live')"><option v-for="frame in ['1m','5m','15m','1h','1d']" :key="frame">{{ frame }}</option></select><span class="chart-style">Candles + volume</span><button class="fit-button" @click="chart.timeScale().fitContent()">↔ Fit chart</button><select aria-label="Market symbol" v-model="symbol" @change="connect()"><option v-for="i in instruments" :key="i.symbol">{{ i.symbol }}</option></select></div>
           <div class="ohlc" aria-label="Candle details"><span>{{ candleTime(inspected?.time) }}</span><span>O <b>{{ price(inspected?.open) }}</b></span><span>H <b>{{ price(inspected?.high) }}</b></span><span>L <b>{{ price(inspected?.low) }}</b></span><span data-testid="inspected-close">C <b>{{ price(inspected?.close) }}</b></span><span data-testid="inspected-volume">V <b>{{ volumeText(inspected?.volume) }}</b></span><span v-if="inspected" class="dim">Coverage {{ inspected.observed_minutes }}/{{ inspected.expected_minutes }} minutes</span><span v-if="inspected" class="dim">SMA {{ shortWindow }}: {{ price(state.sma?.find(v => v.timestamp === inspected.timestamp)?.short) }} · SMA {{ longWindow }}: {{ price(state.sma?.find(v => v.timestamp === inspected.timestamp)?.long) }}</span><span class="bar-status">{{ latest ? (latest.complete ? '● Complete' : '◌ Provisional candle') : 'Awaiting data' }}</span></div>
@@ -205,9 +214,10 @@ onUnmounted(() => {
           <div class="section-heading"><h2>◈ Chart assistant <span class="tiny-badge">Analysis only</span></h2><button class="fit-button" @click="newChat">New chat</button></div>
           <p class="micro">Ask about LONG, SHORT or WAIT, assess this chart, or compare assessments. Chart context is captured when you send.</p>
           <p v-if="!chatConfigured" class="source-note">Connect your backend OpenAI API key to start chatting.</p>
-          <div v-if="assessmentMatches()" class="assessment-result" data-testid="chart-assessment">{{ assessment.symbol }} · {{ assessment.mode }} · {{ assessment.chart_time }}<br><b>{{ assessment.choice }}</b> · Probability {{ assessment.probability == null ? 'unavailable' : assessment.probability }}<small>Choice confidence; not the probability of a profitable trade.</small></div>
+          <div v-if="assessmentMatches()" class="assessment-result" data-testid="chart-assessment">{{ assessment.symbol }} · {{ assessment.mode }} · {{ assessment.chart_time }}<br><b>{{ assessment.choice }}</b><span v-if="assessment.probability != null"> · Choice confidence {{ assessment.probability }}</span><p v-if="assessment.explanation">{{ assessment.explanation }}</p></div>
           <div class="chat-log" aria-live="polite"><article v-for="(turn, index) in chatTurns" :key="index" class="chat-turn"><p class="chat-question">{{ turn.message }}</p><p :class="{ down: turn.status === 'error' }">{{ turn.reply }}</p><details v-if="turn.tools?.length"><summary>Tool calls ({{ turn.tools.length }})</summary><div v-for="(tool, i) in turn.tools" :key="i"><b>{{ tool.name }}</b><pre>{{ JSON.stringify(tool.result, null, 2) }}</pre></div></details><details v-if="turn.image"><summary>Captured chart · {{ turn.snapshot.symbol }} · {{ turn.snapshot.mode }} · {{ turn.snapshot.chart_time }}</summary><img :src="turn.image" alt="Chart captured when this message was sent" /></details></article></div>
           <form @submit.prevent="sendChat" class="chat-compose"><label for="chart-question">Your question</label><textarea id="chart-question" v-model="chatMessage" rows="2" maxlength="4000" placeholder="What does WAIT mean in this app?" /><button class="feed-toggle" :disabled="chatBusy || !chatMessage.trim() || !state.bars.length">{{ chatBusy ? 'Assessing…' : 'Send' }}</button></form>
+          <LiveSpeech :symbol="symbol" />
         </section>
         <section id="activity" class="activity-section"><div class="section-heading"><h2>Market activity</h2><span class="dim">{{ symbol }} · RECORDED {{ interval }} BARS</span></div><div class="activity-cards"><article v-for="bar in recent" :key="bar.time" class="activity-card"><div class="card-heading"><span class="activity-icon" :class="bar.close >= bar.open ? 'up' : 'down'">{{ bar.close >= bar.open ? '↗' : '↘' }}</span><b>{{ clock(bar.time).slice(0,5) }} UTC</b><span class="tiny-badge">{{ bar.complete ? 'Complete' : 'Forming' }}</span></div><h3>{{ bar.close >= bar.open ? 'Close at or above open' : 'Price moved lower' }}</h3><p>Observed range {{ price(bar.low) }}–{{ price(bar.high) }}. Close {{ price(bar.close) }}.</p><div class="card-footer"><span>Volume Δ {{ volumeText(bar.volume) }}</span><span :class="bar.close >= bar.open ? 'up' : 'down'">{{ percent((bar.close/bar.open-1)*100) }}</span></div></article><div v-if="!recent.length" class="activity-placeholder">Recorded candle summaries will appear when observations arrive.</div></div></section>
         <div class="desk-note"><span>◈</span><p><b>Your market, in context.</b> Candles summarize received quotes. Volume is an observed cumulative delta; gaps can affect coverage.</p><a href="#source">View source details ↗</a></div>

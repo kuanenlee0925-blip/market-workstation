@@ -19,27 +19,37 @@ from .paper import Paper, backtest, reference_events
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 from .chart_agent import ChatRequest, chat, init_chat, read_rules
+from .ai_trading import Reviews, reviews_loop, speech_answer
+import httpx
 
-SYMBOLS = ['AAPL', 'MSFT', 'SPY', 'BTC-USD']
+SYMBOLS = ['AAPL', 'MSFT', 'SPY', 'BTC-USD', 'NVDA', 'TSM']
 TEST_MODE = os.getenv('MARKET_TEST_MODE') == '1'
 store = Store(os.getenv('MARKET_DB', 'market.sqlite'))
 feed = Feed(store, SYMBOLS, TEST_MODE)
 init_chat(store)
 paper = Paper(store.db)
+reviews = Reviews(paper, store, fixture=TEST_MODE)
 paper_health = {'error': None}
 
 
-def advance_paper():
+async def advance_paper():
     for row in store.db.execute('SELECT id,config FROM paper_accounts').fetchall():
         config = json.loads(row['config'])
         if config['source'] == 'live':
-            paper.process(row['id'], store.observations(config['symbol']))
+            rows = store.observations(config['symbol'])
+            _, state = paper.load(row['id'])
+            pending = sum(item['sequence'] > state['last_sequence'] for item in rows)
+            # Catch up in bounded steps, yielding to HTTP/WebSocket work after
+            # each committed observation. Never skip a recorded arrival.
+            for _ in range(min(pending, 20)):
+                paper.process(row['id'], rows, max_events=1)
+                await asyncio.sleep(0)
 
 
 async def paper_loop():
     while True:
         try:
-            advance_paper()
+            await advance_paper()
             paper_health['error'] = None
         except Exception as exc:
             paper_health['error'] = type(exc).__name__
@@ -50,12 +60,16 @@ async def paper_loop():
 async def lifespan(app):
     await feed.set_enabled(os.getenv('FEED_ENABLED', '1') != '0')
     task = asyncio.create_task(paper_loop())
+    review_task = asyncio.create_task(reviews_loop(reviews))
     try:
         yield
     finally:
         task.cancel()
+        review_task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+        with suppress(asyncio.CancelledError):
+            await review_task
         await feed.stop()
         store.db.close()
 
@@ -149,13 +163,13 @@ async def chat_status():
 @app.post('/api/chat')
 async def chart_chat(command: ChatRequest):
     try:
-        return await chat(store, command)
+        return await chat(store, command, workstation_context(command.snapshot.symbol))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 class PaperConfig(BaseModel):
-    symbol: Literal['AAPL', 'MSFT', 'SPY', 'BTC-USD'] = 'AAPL'
+    symbol: Literal['AAPL', 'MSFT', 'SPY', 'BTC-USD', 'NVDA', 'TSM'] = 'AAPL'
     initial: float = Field(default=1000, gt=0, le=100000000, allow_inf_nan=False)
     short: StrictInt = Field(default=2, gt=0, le=500)
     long: StrictInt = Field(default=3, gt=0, le=1000)
@@ -177,6 +191,37 @@ class PaperOrder(BaseModel):
 
 class StrategyControl(BaseModel):
     enabled: bool
+    ai: bool = False
+
+
+def workstation_context(symbol):
+    accounts = []
+    for row in store.db.execute("SELECT id FROM paper_accounts WHERE json_extract(config,'$.symbol')=? ORDER BY rowid DESC LIMIT 3", (symbol,)):
+        account = paper.view(row['id'])
+        latest_review = account['reviews'][0]['result'] if account['reviews'] else None
+        accounts.append(dict(id=row['id'][:8], source=account['config']['source'], summary=account['summary'],
+                             fills=account['fills'][-3:], decision=latest_review))
+    return dict(symbol=symbol, market_source='synthetic test arrivals' if TEST_MODE else 'Yahoo Finance arrivals',
+                recent_observations=[{k: row[k] for k in ('price', 'sequence', 'source_time', 'received_time')}
+                                     for row in store.observations(symbol)[-5:]], simulated_accounts=accounts)
+
+
+class SpeechOffer(BaseModel):
+    symbol: Literal['AAPL', 'MSFT', 'SPY', 'BTC-USD', 'NVDA', 'TSM']
+    sdp: str = Field(min_length=10, max_length=24000)
+
+
+@app.post('/api/audio/session')
+async def audio_session(command: SpeechOffer):
+    if not command.sdp.startswith('v=0'):
+        raise HTTPException(422, 'Expected a WebRTC SDP offer.')
+    try:
+        answer = await speech_answer(command.sdp, workstation_context(command.symbol))
+    except ValueError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, 'Unable to connect to OpenAI Realtime.') from exc
+    return Response(answer, media_type='application/sdp')
 
 
 @app.get('/api/paper/accounts')
@@ -224,10 +269,20 @@ async def paper_order(identifier: str, command: PaperOrder):
 @app.post('/api/paper/accounts/{identifier}/strategy')
 async def paper_strategy(identifier: str, command: StrategyControl):
     try:
-        paper.strategy(identifier, command.enabled)
+        paper.strategy(identifier, command.enabled, command.ai)
         return paper.view(identifier)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.post('/api/paper/accounts/{identifier}/decision')
+async def paper_decision(identifier: str):
+    try:
+        paper.load(identifier)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    result = await reviews.next(identifier)
+    return dict(review=result, account=paper.view(identifier))
 
 
 @app.post('/api/backtests', status_code=201)

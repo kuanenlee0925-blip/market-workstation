@@ -85,6 +85,13 @@ def test_reference_strategy_batch_incremental_and_no_lookahead():
     saved = json.loads(store.db.execute('SELECT data FROM backtest_inputs WHERE account_id=?', (batch['id'],)).fetchone()[0])
     assert saved['rows'] == rows and len(saved['sha256']) == 64
     assert batch['signals'] == incremental['signals']
+    limited = paper.create('AAPL', strategy=True)
+    for _ in rows:
+        paper.process(limited, rows, max_events=1)
+    limited_result = paper.view(limited)
+    assert limited_result['summary'] == batch['summary']
+    assert limited_result['signals'] == batch['signals']
+    assert [(f['side'], f['price'], f['observation_sequence']) for f in limited_result['fills']] == [(f['side'], f['price'], f['observation_sequence']) for f in batch['fills']]
 
 
 def test_late_correction_preserves_decisions_and_fills_already_recorded():

@@ -4,12 +4,15 @@ import json
 import math
 import sqlite3
 import time
+from collections import OrderedDict
+from copy import deepcopy
 
 from .candles import aggregate, minute_candles
 
 
 class Store:
     def __init__(self, path):
+        self._candle_cache = OrderedDict()
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute('''CREATE TABLE IF NOT EXISTS observations (
@@ -56,8 +59,18 @@ class Store:
         return [dict(row) for row in rows]
 
     def candles(self, symbol, cutoff=None, now=None, interval='1m', start=None, end=None):
-        return aggregate(minute_candles(self.observations(symbol, cutoff), symbol), symbol, interval,
-                         time.time() if now is None else now, start, end)
+        rows = self.observations(symbol, cutoff)
+        clock = time.time() if now is None else now
+        # Completion boundaries are whole minutes for every supported interval.
+        # A new arrival/revision changes the prefix sequence, and minute rollover
+        # invalidates completion metadata even when no new quote has arrived.
+        key = (symbol, rows[-1]['sequence'] if rows else 0, interval, int(clock//60), start, end)
+        if key not in self._candle_cache:
+            self._candle_cache[key] = aggregate(minute_candles(rows, symbol), symbol, interval, clock, start, end)
+            if len(self._candle_cache) > 16:
+                self._candle_cache.popitem(last=False)
+        self._candle_cache.move_to_end(key)
+        return deepcopy(self._candle_cache[key])
 
     def snapshot(self, symbol, cutoff=None, now=None, interval='1m', start=None, end=None):
         rows = self.observations(symbol, cutoff)

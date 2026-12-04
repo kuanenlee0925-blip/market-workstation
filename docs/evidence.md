@@ -75,3 +75,6 @@
 - docs/screenshots/part2-video-sma.png and part2-video-performance.png: frames extracted at6s and35s, inspected for both crossover arrows and the recorded backtest result.
 - docs/screenshots/part2-recorded-backtest.png: actual isolated recorded-data backtest UI.
 - The video predates minor input-metadata/test-label text refinements and does not demonstrate all manual trading/restart checks. Those checks are separately documented. Public repository/video access for Part 2 remains pending publication and unauthenticated verification. No new remote GitHub Actions result is claimed from local checks.
+## Part 4.3 · December 3, 2026
+
+The [Part 4.3 verification and process log](verification.md#december-3-2026--part-43) links the supplied prompt, code, initial failures and corrected results. The local [38.84-second recording](part3-offline-check.webm) shows the synthetic crossover, controlled decision, simulated fill, chart capture and voice setup failure. The live Responses and Realtime requests returned HTTP 429. A successful provider demonstration remains pending.

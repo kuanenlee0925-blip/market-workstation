@@ -27,6 +27,7 @@ class Paper:
             'CREATE TABLE IF NOT EXISTS paper_pnl (sequence INTEGER PRIMARY KEY, account_id TEXT NOT NULL, event_key TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(account_id,event_key))',
             'CREATE TABLE IF NOT EXISTS paper_signals (sequence INTEGER PRIMARY KEY, account_id TEXT NOT NULL, candle TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(account_id,candle))',
             'CREATE TABLE IF NOT EXISTS backtest_inputs (account_id TEXT PRIMARY KEY, data TEXT NOT NULL)',
+            'CREATE TABLE IF NOT EXISTS ai_reviews (account_id TEXT NOT NULL, candle TEXT NOT NULL, context TEXT NOT NULL, result TEXT, PRIMARY KEY(account_id,candle))',
         ):
             db.execute(statement)
         db.commit()
@@ -53,13 +54,20 @@ class Paper:
     def save(self, identifier, state):
         self.db.execute('UPDATE paper_accounts SET state=? WHERE id=?', (json.dumps(state), identifier))
 
-    def strategy(self, identifier, enabled):
+    def strategy(self, identifier, enabled, ai=False):
         config, state = self.load(identifier)
         if config['source'] != 'live':
             raise ValueError('Historical runs are immutable; create another run')
         state['strategy'] = enabled
+        state['ai'] = enabled and ai
+        state['ai_enabled_at'] = time.time()
         with self.db:
             self.save(identifier, state)
+            self.db.execute("UPDATE ai_reviews SET result=? WHERE account_id=? AND result IS NULL",
+                            (json.dumps(dict(action='skipped', reason='Strategy changed')), identifier))
+            for order in self.orders(identifier):
+                if order['origin'] == 'AI review' and order['status'] == 'pending':
+                    self.status(order, 'cancelled', time.time(), 'Strategy changed')
 
     def orders(self, identifier):
         result = []
@@ -111,10 +119,10 @@ class Paper:
         self.db.execute('INSERT OR IGNORE INTO paper_pnl(account_id,event_key,data) VALUES (?,?,?)', (identifier, event_key, json.dumps(row)))
         state.update(price=str(price), price_time=clock, price_source=source, price_source_time=clock if source_time is None else source_time)
 
-    def process(self, identifier, rows):
+    def process(self, identifier, rows, max_events=None):
         """Rows are the recorded arrival prefix, in sequence order. Repeated prefixes are no-ops."""
         config, state = self.load(identifier)
-        prefix = []
+        prefix, processed = [], 0
         for row in rows:
             prefix.append(row)
             if row['sequence'] <= state['last_sequence']:
@@ -126,6 +134,9 @@ class Paper:
                 if eligible:
                     for order in self.orders(identifier):
                         if order['status'] != 'pending' or row['sequence'] <= order['after_sequence'] or clock < order['submitted'] or row['source_time'] < order['eligible_source']:
+                            continue
+                        if order['origin'] == 'AI review' and clock - order['submitted'] > 120:
+                            self.status(order, 'cancelled', clock, 'AI order expired')
                             continue
                         price, qty = money(row['price']), order['quantity']
                         cash, average = money(state['cash']), money(state['average_cost'])
@@ -163,7 +174,17 @@ class Paper:
                     if state['strategy'] and sma['crossover']:
                         pending = any(o['status'] == 'pending' for o in self.orders(identifier))
                         side = 'buy' if sma['crossover'] == 'up' else 'close'
-                        if not pending and ((side == 'buy' and not state['quantity']) or (side == 'close' and state['quantity'])):
+                        if state.get('ai'):
+                            context = dict(symbol=config['symbol'], interval=config['interval'],
+                                           windows=[config['short'], config['long']], signal=signal,
+                                           candle_end=epoch(metadata[bar['timestamp']]['end']), arrival_eligible=eligible,
+                                           bars=[b for b in bars if b['timestamp'] <= bar['timestamp']][-12:],
+                                           observation={key: row[key] for key in ('sequence', 'source_time', 'received_time', 'price')},
+                                           account={key: state[key] for key in ('cash', 'quantity', 'average_cost', 'realized')},
+                                           size=config['size'])
+                            self.db.execute('INSERT OR IGNORE INTO ai_reviews VALUES (?,?,?,NULL)',
+                                            (identifier, bar['timestamp'], json.dumps(context)))
+                        elif not pending and ((side == 'buy' and not state['quantity']) or (side == 'close' and state['quantity'])):
                             self.save(identifier, state)
                             self._submit(identifier, 'sma:'+bar['timestamp'], side, config['size'] if side == 'buy' else None,
                                          clock, row['sequence'], epoch(metadata[bar['timestamp']]['end']), 'SMA '+sma['crossover'])
@@ -172,6 +193,9 @@ class Paper:
                 state['source_watermark'] = max(state['source_watermark'], row['source_time'])
                 state['event_time'] = clock
                 self.save(identifier, state)
+            processed += 1
+            if max_events is not None and processed >= max_events:
+                break
 
     def view(self, identifier):
         config, state = self.load(identifier)
@@ -195,7 +219,10 @@ class Paper:
             frozen = json.loads(inputs[0])
             evidence = dict(sha256=frozen['sha256'], observations=len(frozen['rows']),
                             first_receipt=frozen['rows'][0]['received_time'], last_receipt=frozen['rows'][-1]['received_time'])
-        return dict(id=identifier, config=config, summary=summary, orders=self.orders(identifier), fills=fills, pnl=valuations, signals=signals, inputs=evidence)
+        summary['ai'] = state.get('ai', False)
+        reviews = [dict(context=json.loads(row['context']), result=json.loads(row['result']) if row['result'] else None)
+                   for row in self.db.execute('SELECT context,result FROM ai_reviews WHERE account_id=? ORDER BY candle DESC LIMIT 20', (identifier,))]
+        return dict(id=identifier, config=config, summary=summary, orders=self.orders(identifier), fills=fills, pnl=valuations, signals=signals, inputs=evidence, reviews=reviews)
 
 
 def reference_events():

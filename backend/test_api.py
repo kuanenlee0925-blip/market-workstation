@@ -110,3 +110,18 @@ def test_paper_api_backtest_persistence_and_validation(server):
     assert pending['orders'][0]['status'] == 'pending'
     assert pending['fills'] == []
     assert client.post('/api/paper/accounts/'+created['id']+'/strategy', json={'enabled':True}).json()['summary']['strategy']
+
+
+@pytest.mark.parametrize('symbol', ['NVDA', 'TSM'])
+def test_added_equities_supported_through_feed_history_socket_and_paper(server, symbol):
+    client, main = server
+    assert symbol in client.get('/api/status').json()['symbols']
+    assert symbol in main.feed.symbols
+    assert client.get('/api/history', params={'symbol':symbol,'source':'recorded'}).status_code == 200
+    with client.websocket_connect('/ws/'+symbol) as ws:
+        assert ws.receive_json()['symbol'] == symbol
+    account = client.post('/api/paper/accounts', json={'symbol':symbol})
+    assert account.status_code == 201
+    assert account.json()['config']['symbol'] == symbol
+    from backend.chart_agent import ChartSnapshot
+    assert ChartSnapshot(symbol=symbol, mode='live', interval='1m', chart_time='2026-11-30T15:00:00Z', image='', bars=[]).symbol == symbol

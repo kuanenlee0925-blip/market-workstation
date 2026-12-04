@@ -10,6 +10,25 @@ def quote(second, price, volume=100, symbol='BTC-USD'):
     return dict(id=symbol, time=second*1000, price=price, day_volume=volume)
 
 
+def test_cached_candles_invalidate_for_completion_arrivals_and_replay():
+    store = Store(':memory:')
+    store.ingest(quote(120, 10), 121)
+    before, meta = store.candles('BTC-USD', now=179)
+    assert not meta[before[0]['timestamp']]['complete']
+    assert store.candles('BTC-USD', now=180)[1][before[0]['timestamp']]['complete']
+    store.ingest(quote(140, 12), 181)
+    assert store.candles('BTC-USD', now=182)[0][0]['close'] == 12
+    store.ingest(quote(130, 8), 183)
+    assert store.candles('BTC-USD', now=184)[0][0]['low'] == 8
+    store.ingest(quote(140, 11), 185, supersedes=2)
+    assert store.candles('BTC-USD', now=186)[0][0]['close'] == 11
+    assert not store.ingest(quote(140, 11), 187, supersedes=2)
+    assert store.candles('BTC-USD', cutoff=1, now=179)[0] == before
+    changed = store.candles('BTC-USD', now=186)[0]
+    changed[0]['close'] = -1
+    assert store.candles('BTC-USD', now=186)[0][0]['close'] == 11
+
+
 def test_duplicates_are_ignored_but_same_time_quotes_are_distinct():
     store = Store(':memory:')
     assert store.ingest(quote(120, 100), 121)

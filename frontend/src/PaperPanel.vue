@@ -90,6 +90,13 @@ async function order(side, retry=false) {
 
 async function strategy() { await action(async () => { account.value = await api(`/api/paper/accounts/${selected.value}/strategy`, {enabled:!account.value.summary.strategy}) }) }
 
+async function aiStrategy() {
+  await action(async () => {
+    const enabled = !account.value.summary.ai
+    account.value = await api(`/api/paper/accounts/${account.value.id}/strategy`, { enabled, ai: enabled })
+  })
+}
+
 onMounted(async () => {
 
   await action(list)
@@ -174,7 +181,8 @@ onUnmounted(() => clearInterval(timer))
 
       <div v-if="account.config.source === 'live'" class="paper-controls">
 
-        <button :disabled="busy" @click="strategy">{{ account.summary.strategy ? 'Pause SMA strategy' : 'Enable SMA strategy' }}</button>
+        <button :disabled="busy || account.summary.ai" @click="strategy">{{ account.summary.strategy && !account.summary.ai ? 'Pause SMA strategy' : 'Enable SMA strategy' }}</button>
+        <button :disabled="busy || (mode !== 'live' && !account.summary.ai)" @click="aiStrategy">{{ account.summary.ai ? 'Pause AI strategy' : 'Enable AI strategy' }}</button>
 
         <label>Shares<input aria-label="Manual paper quantity" type="number" min="1" step="1" v-model.number="quantity" /></label>
 
@@ -183,6 +191,17 @@ onUnmounted(() => clearInterval(timer))
         <p v-if="mode !== 'live'" class="micro">Switch the chart to Live feed for manual orders. An enabled SMA strategy continues processing new Yahoo arrivals independently of chart replay.</p>
 
       </div>
+
+      <details v-if="account.reviews?.length" open class="paper-history">
+        <summary>AI reviews · latest {{ account.reviews.length }}</summary>
+        <article v-for="{ context, result } in account.reviews" :key="context.signal.timestamp" class="chat-turn">
+          <p>{{ context.signal.timestamp }} · SMA {{ context.signal.crossover }} · {{ context.signal.short?.toFixed(2) }} / {{ context.signal.long?.toFixed(2) }}</p>
+          <p class="micro">Observation #{{ context.observation.sequence }} · source {{ utc(context.observation.source_time) }} · received {{ utc(context.observation.received_time) }}</p>
+          <p><b>{{ result?.decision?.toUpperCase() || 'Decision unavailable' }}</b> · {{ result?.action || 'Awaiting review' }}<span v-if="result?.order_id"> · Order {{ result.order_id.slice(0,8) }}</span></p>
+          <p v-if="result?.explanation">{{ result.explanation }}</p>
+          <p v-if="result?.reason">{{ result.reason }}</p>
+        </article>
+      </details>
 
       <div v-if="account.pnl.length" class="equity-history"><span>Equity history · each recorded valuation</span><svg viewBox="0 0 600 70" role="img" aria-label="Simulated equity history" preserveAspectRatio="none"><polyline :points="equityPoints" /></svg></div>
 

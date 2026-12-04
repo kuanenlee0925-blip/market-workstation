@@ -58,17 +58,18 @@ def test_decision_provider_contract_and_failure(monkeypatch):
     monkeypatch.setenv('OPENAI_API_KEY', 'test-only-not-a-credential')
     captured = []
     class Client:
-        def __init__(self, **kwargs): self.decisions = self
+        def __init__(self, **kwargs): self.responses = self
         async def __aenter__(self): return self
         async def __aexit__(self, *args): pass
         async def create(self, **kwargs):
             captured.append(kwargs)
-            return SimpleNamespace(id='controlled-provider-fixture', answers=[SimpleNamespace(type='choice', name='chart_assessment', choice='WAIT', confidence=.44)])
+            return SimpleNamespace(id='controlled-provider-fixture', status='completed',
+                                   output_text=json.dumps(dict(choice='WAIT', explanation='Mixed chart evidence')))
     monkeypatch.setattr(agent, 'AsyncOpenAI', Client)
     result = asyncio.run(agent.request_decision(agent.snapshot_record(snapshot()), agent.RULES))
-    assert result['choice'] == 'WAIT' and result['probability'] == .44
+    assert result['choice'] == 'WAIT' and result['explanation'] == 'Mixed chart evidence'
     assert captured[0]['input'][0]['content'][1]['type'] == 'input_image'
-    assert captured[0]['questions'][0]['choices'] == agent.RULES['choices']
+    assert json.loads(captured[0]['input'][0]['content'][0]['text'])['rules'] == agent.RULES
     async def fail(**kwargs): raise TimeoutError()
     monkeypatch.setattr(Client, 'create', lambda self, **kwargs: fail(**kwargs))
     result = asyncio.run(agent.request_decision(agent.snapshot_record(snapshot()), agent.RULES))
