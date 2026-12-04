@@ -26,3 +26,7 @@ November30 logo request was expanded to all instruments. Codex downloaded and vi
 The student supplied the Part 4.3 requirements and the Assignment 4 overview. Codex in the desktop app inspected the existing workstation, wrote the AI review worker and voice controls, revised chart vision and chat grounding, ran verification, and drafted the report, documentation and handoff. The coding agent's exact model variant was not exposed in this session. No additional dependency or runtime was installed.
 
 The application proposes GPT-5 mini for trading review, chart vision and chat and GPT Realtime 2.1 for voice. OpenAI's live Responses probe returned HTTP 429 with `credit_balance_exhausted`. A real WebRTC session setup reached OpenAI Realtime and returned HTTP 429. Controlled provider responses, a browser fake microphone and synthetic market observations supported offline checks. The browser fixture recording identifies the synthetic market and controlled model responses.
+
+## Part 4.3 · live verification after billing
+
+GPT-5 mini produced the observed simulated-trade review, chart-image assessment and grounded chat reply. GPT Realtime 2.1 answered a spoken question over WebRTC. Codex scripted the Chromium walkthrough and used Windows Speech Synthesis (Microsoft David) to generate the spoken input. The recording retains the real provider reply and identifies the market inputs and spoken question as synthetic. No new dependency was installed.

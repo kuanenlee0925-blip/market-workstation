@@ -95,7 +95,7 @@ Named indicator work has started: SMA and rolling range instances can be added f
 
 ## Chart assistant setup
 
-A read-only chart assistant is implemented below the chart, with rule lookup, captured-chart assessment, expandable tool results and New chat. Set a private `OPENAI_API_KEY` in `.env` using `.env.example`, then restart the backend. See [chart-assistant.md](docs/chart-assistant.md). SDK setup and controlled offline checks passed; live model attempts are blocked by API credits (the key is configured). Existing Part 1 Yahoo and replay behavior remain available.
+A read-only chart assistant is implemented below the chart, with rule lookup, captured-chart assessment, expandable tool results and New chat. Set a private `OPENAI_API_KEY` in `.env` using `.env.example`, then restart the backend. See [chart-assistant.md](docs/chart-assistant.md). Controlled offline checks passed. Live text, chart vision, trading review and two-way audio were verified after API billing was restored. Existing Part 1 Yahoo and replay behavior remain available.
 
 ## Part 4.3 · AI-assisted simulation and voice
 

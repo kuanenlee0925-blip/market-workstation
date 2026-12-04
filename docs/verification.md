@@ -152,3 +152,16 @@ Both existing services are running for follow-up: backend8000, frontend5173. The
 ### Publication check
 
 Application commit [1dd2bea20eacbd8b9f57b3a1215194238c082b1b](https://github.com/kuanenlee0925-blip/market-workstation/commit/1dd2bea20eacbd8b9f57b3a1215194238c082b1b) was pushed to public origin/main after student approval. Its clean detached checkout passed 44 backend tests (four existing pandas warnings) and the production build with the existing environment. Unauthenticated retrieval of the offline recording returned HTTP 200 and its SHA-256 matched the local file. The successful live demo remains pending.
+
+### Part 4.3 live retest after billing
+
+The recorded live run used an isolated localhost SQLite database with injected synthetic BTC-USD observations and real OpenAI services. The walkthrough disabled Yahoo streaming to keep the market inputs deterministic. The request adapters and simulator were the published application code.
+
+| Check | Observed |
+| --- | --- |
+| Responses connectivity | GPT-5 mini completed a live probe after credit was added. |
+| Decision and fill | At the first completed up crossover, SMA2 was 16 and SMA3 was 13. GPT-5 mini returned a structured BUY with the crossover and flat account as reasons. Review approved the order. Observation #6 filled four shares at $7, leaving $972 cash and $1,000 equity. |
+| Chat and vision | The live assess_chart tool sent the captured PNG and timestamped chart context. It returned WAIT, citing two completed flat candles. The live chat response correctly reported the four-share fill and $972 cash. Vision was a separate analysis of a later chart snapshot. |
+| Two-way voice | FastAPI received a successful Realtime SDP answer. Browser WebRTC stats showed 273 outbound and 505 inbound audio packets for the recorded run. The synthetic spoken prompt asked how much cash was left. The provider reply transcript reported 972 dollars. |
+| Recording-script correction | The first live capture displayed the correct voice reply but the transcript assertion targeted the wrong element. A narrower check of the transcript beside the audio player passed on the next run. The final video trims model waiting time and keeps both the spoken input and live reply. |
+Chromium verified the final recording at 31.65 seconds and 1440×1000. Representative frames show the crossover, model decision, simulated account result, captured chart and the live voice transcript. Playback decoded one audio track with nonzero signal. An unauthenticated download returned HTTP 200 and matched the local SHA-256 EF8422E26495459E6F760DB091D8A534C52B7F159E8C47FF426EFCACE0848AB3. [Published combined recording](https://github.com/kuanenlee0925-blip/market-workstation/blob/90baf171bd57ad75158d338a47d6c2b33ec63b06/docs/part3-live-demo-2026-12-03.webm)

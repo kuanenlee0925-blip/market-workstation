@@ -78,3 +78,7 @@
 ## Part 4.3 · December 3, 2026
 
 The [Part 4.3 verification and process log](verification.md#december-3-2026--part-43) links the supplied prompt, code, initial failures and corrected results. The local [38.84-second recording](part3-offline-check.webm) shows the synthetic crossover, controlled decision, simulated fill, chart capture and voice setup failure. The live Responses and Realtime requests returned HTTP 429. A successful provider demonstration remains pending.
+
+### Part 4.3 live retest
+
+After the student restored API credits, the workstation completed a live trading review, chat and chart-image assessment, and a two-way WebRTC exchange. Synthetic market arrivals made the SMA and fill timing reproducible and the spoken input was synthesized. The [live verification log](verification.md#part-43-live-retest-after-billing) records the actual model outputs and the recording-script correction.
