@@ -1,6 +1,6 @@
-# Market Workstation — Parts 1 and 2
+# Market Workstation
 
-A localhost Vue + FastAPI + SQLite workstation with Yahoo streaming, candlesticks and volume, recorded replay, higher timeframes and source transparency. The student's dark terminal design is retained. Part 1 covers supplied prompts 01–09 (including 07A). Part 2 adds indicators, simulated accounts and historical backtesting; see docs/part2-design.md. The separately built read-only AI assistant has offline checks and a credit-blocked live attempt; later automated AI trading/voice remain reference only. No real orders are placed.
+A Vue + FastAPI + SQLite market dashboard with Yahoo streaming, candlestick and volume charts, recorded-data replay, and higher timeframes. Includes technical indicators, simulated accounts, and historical backtesting. No real orders are placed.
 
 Repository: https://github.com/kuanenlee0925-blip/market-workstation (public).
 
@@ -12,11 +12,10 @@ backend/              FastAPI routes, Yahoo lifecycle, SQLite, candles and tests
 frontend/             Vue terminal dashboard, chart adapter and browser tests
 scripts/              SmokeTest and bounded Yahoo diagnostic
 docs/                 Design pipeline, verification and curated evidence
-prompts/              Preserved supplied prompt files and sample data
 handoffs/             Resume instructions and current project state
 AGENTS.md             Standing project instructions
 AI-USE.md             Tool/model disclosure
-report.md             Canvas Part 1 report
+report.md             Project report
 ```
 
 ## Environment and dependencies
